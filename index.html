@@ -1,0 +1,540 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#132a33">
+<title>ตรวจสอบเคมีก่อน unload</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #e9eef0;
+    --panel: #ffffff;
+    --ink: #132a33;
+    --mute: #566a72;
+    --line: #b9c6cb;
+    --liq: #2f8fa3;
+    --ok: #12703f;
+    --warn: #8a5a00;
+    --bad: #b3261e;
+    --blue-accent: #3b7be0;
+    box-sizing: border-box;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --bg: #0f1c21;
+      --panel: #172a31;
+      --ink: #e6f0f2;
+      --mute: #9bb0b7;
+      --line: #3b545d;
+      --liq: #2f8fa3;
+      --ok: #5fd394;
+      --warn: #f0b84a;
+      --bad: #ff8a80;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 16px/1.5 "IBM Plex Sans Thai", -apple-system, BlinkMacSystemFont, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+  }
+  main {
+    max-width: 980px;
+    margin: 0 auto;
+    padding: 16px;
+  }
+  .head-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin: 4px 0 14px;
+    gap: 12px;
+  }
+  h1 { font-size: 1.25rem; margin: 0; }
+  h2 { font-size: 1.05rem; margin: 0 0 12px; }
+
+  /* Responsive Layout: Mobile 1 column, PC 2 columns */
+  .layout-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 14px;
+    align-items: start;
+  }
+  .col-right {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+  @media (min-width: 768px) {
+    main { padding: 24px; }
+    h1 { font-size: 1.45rem; }
+    .layout-grid {
+      grid-template-columns: 1.1fr 0.9fr;
+      gap: 20px;
+    }
+  }
+
+  section {
+    background: var(--panel);
+    border-radius: 14px;
+    padding: 18px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+  }
+  .grid-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+  .before-row {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 10px;
+    align-items: end;
+    margin-bottom: 12px;
+  }
+  .before-row .before-fields {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .before-row.two-cols .before-fields {
+    grid-template-columns: 1fr 1fr;
+  }
+  .before-row label {
+    margin-bottom: 0;
+  }
+  @media (max-width: 380px) {
+    .grid-2 { grid-template-columns: 1fr; gap: 0; }
+    .before-row.two-cols .before-fields { grid-template-columns: 1fr; }
+  }
+  label {
+    display: block;
+    margin-bottom: 12px;
+    font-size: 0.85rem;
+    color: var(--mute);
+  }
+  input.need {
+    border: 2px solid var(--bad);
+    background: color-mix(in srgb, var(--bad) 12%, var(--panel));
+  }
+  label:has(.need) {
+    color: var(--bad);
+    font-weight: 700;
+  }
+  input.need-warn {
+    border: 2px solid var(--warn);
+    background: color-mix(in srgb, var(--warn) 16%, var(--panel));
+  }
+  label:has(.need-warn) {
+    color: var(--warn);
+    font-weight: 700;
+  }
+
+  /* ย่อขนาดช่องคงที่ (ความจุและระดับสูงสุด) */
+  label.compact-field {
+    font-size: 0.65rem;
+    margin-bottom: 6px;
+  }
+  input[readonly] {
+    opacity: 0.8;
+    background: color-mix(in srgb, var(--line) 25%, var(--bg));
+    padding: 4px 6px;
+    font-size: 0.72rem;
+    width: 60%;
+    cursor: not-allowed;
+  }
+
+  input, select {
+    display: block;
+    width: 100%;
+    margin-top: 4px;
+    padding: 11px 12px;
+    font: 600 1.1rem "IBM Plex Sans Thai", sans-serif;
+    color: var(--ink);
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    transition: border-color 0.15s, box-shadow 0.15s;
+  }
+  input:focus, select:focus {
+    outline: none;
+    border-color: var(--liq);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--liq) 22%, transparent);
+  }
+  button.btn-clear {
+    background: #ffffff;
+    border: 1.5px solid #cbd5e1;
+    color: #132a33;
+    padding: 0 16px;
+    height: 47px;
+    border-radius: 9px;
+    font: 600 0.9rem "IBM Plex Sans Thai", sans-serif;
+    cursor: pointer;
+    white-space: nowrap;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+    transition: background 0.15s, border-color 0.15s, transform 0.1s;
+  }
+  button.btn-clear:hover {
+    background: #f1f5f9;
+    border-color: #94a3b8;
+  }
+  button.btn-clear:active {
+    background: #e2e8f0;
+    transform: scale(0.98);
+  }
+  .sig {
+    white-space: pre-line;
+    border: 3px solid currentColor;
+    border-radius: 10px;
+    padding: 12px;
+    font-weight: 700;
+    font-size: 1.15rem;
+    color: var(--mute);
+  }
+  .ok { color: var(--ok); }
+  .warn { color: var(--warn); }
+  .bad { color: var(--bad); }
+  dl { margin: 14px 0 0; }
+  .dl-pair {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+  .dl-pair dd { margin-bottom: 0; font-size: 1.02rem; }
+  dt { font-size: 0.8rem; color: var(--mute); }
+  dd { margin: 0 0 10px; font-weight: 700; font-size: 1.15rem; white-space: pre-line; }
+  dt.key {
+    background: var(--liq);
+    color: #fff;
+    font-size: 0.9rem;
+    font-weight: 700;
+    padding: 10px 12px 0;
+    border-radius: 10px 10px 0 0;
+    text-align: center;
+  }
+  dd.key {
+    background: var(--liq);
+    color: #fff;
+    font-size: 2.4rem;
+    line-height: 1.3;
+    padding: 0 12px 10px;
+    border-radius: 0 0 10px 10px;
+    text-align: center;
+    margin-bottom: 12px;
+  }
+  dd.key.two { font-size: 1.65rem; line-height: 1.45; }
+  small {
+    display: block;
+    color: var(--mute);
+    margin-top: 10px;
+    font-size: 0.78rem;
+    line-height: 1.45;
+  }
+  .safety-warn {
+    margin: 2px 0 10px;
+    padding: 6px 10px;
+    border-radius: 7px;
+    background: color-mix(in srgb, var(--warn) 12%, var(--panel));
+    border-left: 3px solid var(--warn);
+    color: var(--warn);
+    font-size: 0.66rem;
+    line-height: 1.35;
+    font-weight: 600;
+  }
+  label[hidden], .p2[hidden] { display: none !important; }
+  .post-check-card {
+    background: color-mix(in srgb, var(--blue-accent) 14%, var(--panel));
+    border: 2px solid var(--blue-accent);
+  }
+</style>
+</head>
+<body>
+<main>
+  <div class="head-row">
+    <h1>ตรวจสอบเคมีก่อน unload</h1>
+  </div>
+
+  <div class="layout-grid">
+    <!-- คอลัมน์ซ้าย (PC) / ด้านบน (มือถือ): ข้อมูลถังและของที่มาส่ง -->
+    <section>
+      <h2>ส่วนที่ 1: ข้อมูลถังและของที่มาส่ง</h2>
+      <label>สารเคมี
+        <select id="chem">
+          <option value="10" data-n="FeCl3" data-c="#f8a5c2" data-sg="1.35-1.48" style="background:#f8a5c2;color:#111">FeCl3 (เฟอร์ริกคลอไรด์)</option>
+          <option value="3" data-cap2="6" data-n="NaOCl" data-c="#8fdc97" data-sg="1.15-1.25" style="background:#8fdc97;color:#111">NaOCl (โซเดียมไฮโปคลอไรต์)</option>
+          <option value="9.5" data-n="NaOH" data-c="#c9a7f0" data-sg="1.48-1.55" style="background:#c9a7f0;color:#111">NaOH (โซดาไฟ)</option>
+          <option value="6" data-n="HCl" data-c="#ffb366" data-sg="1.15-1.20" style="background:#ffb366;color:#111">HCl (กรดเกลือ)</option>
+          <option value="1" data-n="H2SO4" data-c="#ffe066" data-sg="1.80-1.85" style="background:#ffe066;color:#111">H2SO4 (กรดซัลฟิวริก)</option>
+        </select>
+      </label>
+
+      <div class="grid-2">
+        <label class="compact-field"><span id="lcap">ความจุถัง (m³) (ค่าคงที่)</span><input id="cap" inputmode="decimal" readonly></label>
+        <label class="compact-field">ระดับสูงสุดที่ยอมให้เติม (%) (ค่าคงที่)<input id="max" inputmode="decimal" value="100" readonly></label>
+      </div>
+
+      <label class="compact-field p2" hidden>ความจุจุดที่ 2 (MCT) (m³) (ค่าคงที่)<input id="cap2" value="6" readonly></label>
+
+      <small class="safety-warn">
+        ⚠️ ก่อนต่อท่อ ตรวจชื่อสารที่จุดรับให้ตรงกับใบส่งของ: NaOCl ผสมกับกรด (HCl, H2SO4, FeCl3) จะเกิดก๊าซคลอรีนพิษ
+      </small>
+
+      <div class="before-row" id="beforeRow">
+        <div class="before-fields">
+          <label><span id="lbef">ระดับก่อนโหลด (%)</span><input id="before" type="number" step="any" inputmode="decimal" placeholder="0 - 100"></label>
+          <label class="p2" hidden>จุดที่ 2 (MCT): ก่อนโหลด (%)<input id="before2" type="number" step="any" inputmode="decimal" placeholder="0 - 100"></label>
+        </div>
+        <button type="button" class="btn-clear" id="resetBtn">ล้างค่า</button>
+      </div>
+
+      <div class="grid-2">
+        <label>น้ำหนักที่มาส่ง (kg)<input id="kg" type="number" step="any" inputmode="decimal" placeholder="เช่น 6920"></label>
+        <label>ความถ่วงจำเพาะ (SG)<input id="sg" type="number" step="any" inputmode="decimal" placeholder="ดูจากใบ COA"></label>
+      </div>
+    </section>
+
+    <!-- คอลัมน์ขวา (PC) / ด้านล่าง (มือถือ): ผลคำนวณก่อนโหลด และ ตรวจสอบหลังโหลด -->
+    <div class="col-right">
+      <section>
+        <h2>ส่วนที่ 2: ผลคำนวณก่อนโหลด</h2>
+        <div class="sig" id="sig" role="status"></div>
+        <dl>
+          <dt class="key">ปริมาณหลังโหลด จะต้องได้ประมาณ</dt><dd class="key" id="after">–</dd>
+          <div class="dl-pair">
+            <div><dt>ปริมาณก่อนโหลด</dt><dd id="pre">–</dd></div>
+            <div><dt>ปริมาตรที่เติม</dt><dd id="vol">–</dd></div>
+          </div>
+        </dl>
+      </section>
+
+      <section class="post-check-card">
+        <h2>ส่วนที่ 3: ตรวจสอบเคมีหลังโหลด</h2>
+        <div class="grid-2">
+          <label><span id="lact">ระดับจริงหลังโหลด (%)</span><input id="actual" type="number" step="any" inputmode="decimal" placeholder="กรอกค่าจริง"></label>
+          <label class="p2" hidden>จุดที่ 2 (MCT): หลังโหลด (%)<input id="actual2" type="number" step="any" inputmode="decimal" placeholder="กรอกค่าจริง"></label>
+        </div>
+        <div class="sig" id="chk" role="status"></div>
+      </section>
+    </div>
+  </div>
+</main>
+
+<script>
+  const ids = ["cap", "before", "kg", "sg", "max", "actual", "before2", "actual2"];
+  const $ = i => document.getElementById(i);
+  const f = (n, d = 1) => n.toLocaleString("th-TH", { maximumFractionDigits: d });
+  const num = i => {
+    const s = $(i).value.replace(/,/g, "").trim();
+    const n = Number(s);
+    return s !== "" && isFinite(n) && n >= 0 ? n : null;
+  };
+
+  function sig(e, c, t) {
+    e.className = "sig " + c;
+    e.textContent = t;
+  }
+
+  function calc() {
+    const opt = sel.options[sel.selectedIndex];
+    const cap = Number(opt.value);
+    const cap2 = Number(opt.dataset.cap2 || 6);
+    $("cap").value = cap;
+    $("cap2").value = cap2;
+    $("max").value = 100;
+
+    const [, b, kg, sg, , act] = ids.map(num);
+    const max = 100;
+
+    const isTwo = name() === "NaOCl";
+    const base = cap > 0 && sg > 0 && b !== null && b <= 100;
+    const full = base && kg !== null;
+
+    ids.forEach(i => {
+      if (!isTwo && (i === "before2" || i === "actual2")) return;
+      if (i === "cap" || i === "max") return;
+      const v = num(i);
+      if (i === "actual" || i === "actual2") {
+        const warnBad = v === null || v > 100;
+        $(i).classList.toggle("need-warn", warnBad);
+        return;
+      }
+      const bad = v === null || (i.startsWith("before") && v > 100) || (i === "sg" && v === 0);
+      $(i).classList.toggle("need", bad);
+    });
+
+    if (isTwo) {
+      calc2(cap, cap2);
+      save();
+      return;
+    }
+
+    const L_per_pct = cap * 10;
+    const preLit = b !== null && b <= 100 ? b * L_per_pct : null;
+    $("pre").textContent = preLit !== null ? `${f(b)} % (${f(preLit, 0)} ลิตร)` : "–";
+
+    const perPct = base ? cap * sg * 10 : 0;
+
+    if (full) {
+      const vol = kg / (sg * 1000);
+      const a = b + (vol / cap) * 100;
+      $("after").textContent = f(a) + " %";
+      $("vol").textContent = f(vol * 1000, 0) + " ลิตร (" + f(kg, 0) + " kg)";
+
+      if (a > max + 0.01) {
+        const overKg = (a - max) * perPct;
+        const overLit = (a - max) * L_per_pct;
+        sig($("sig"), "bad", `ห้ามโหลด: ล้นถัง 100% เกิน ${f(overKg, 0)} kg (${f(overLit, 0)} ลิตร)`);
+      } else {
+        const remKg = (max - a) * perPct;
+        const remLit = (max - a) * L_per_pct;
+        sig($("sig"), "ok", `โหลดได้ ไม่ล้น (เหลือพื้นที่อีก ${f(remKg, 0)} kg / ${f(remLit, 0)} ลิตร)`);
+      }
+    } else {
+      $("after").textContent = $("vol").textContent = "–";
+      sig($("sig"), "", "–");
+    }
+
+    if (base && kg > 0 && act !== null && act <= 100) {
+      const got = (act - b) * perPct;
+      const d = got - kg;
+      const p = (d / kg) * 100;
+      const tol = Math.max(kg * 0.01, 10);
+      const t = `\nมาส่ง: ${f(kg, 0)} kg\nรับจริง ≈ ${f(got, 0)} kg\nส่วนต่าง: ${d > 0 ? "+" : ""}${f(d, 0)} kg (${f(p)} %)`;
+
+      if (d >= -tol) {
+        sig($("chk"), "ok", "ครบตามเกณฑ์ (±1%):" + t);
+      } else {
+        sig($("chk"), "bad", "ยอดขาดเกินเกณฑ์:" + t);
+      }
+    } else {
+      sig($("chk"), "", "กรอกระดับจริงหลังโหลดเพื่อตรวจยอด");
+    }
+    save();
+  }
+
+  function calc2(cap1, cap2) {
+    const [, b1, kg, sg, , a1, b2, a2] = ids.map(num);
+    const lv = x => x !== null && x <= 100;
+    const ok = sg > 0 && lv(b1) && lv(b2);
+    const L1 = cap1 * 10;
+    const L2 = cap2 * 10;
+    const two = (x, y) => `จุดที่ 1 (WTP): ${x}\nจุดที่ 2 (MCT): ${y}`;
+
+    const pre1Text = lv(b1) ? `${f(b1)} % (${f(b1 * L1, 0)} ลิตร)` : "–";
+    const pre2Text = lv(b2) ? `${f(b2)} % (${f(b2 * L2, 0)} ลิตร)` : "–";
+    $("pre").textContent = two(pre1Text, pre2Text);
+    $("after").textContent = $("vol").textContent = "–";
+
+    if (ok && kg !== null) {
+      const V = kg / sg;
+      const cap1_full = (100 - b1) * L1;
+      const cap2_full = (100 - b2) * L2;
+
+      if (V > cap1_full + cap2_full + 1) {
+        const v1 = cap1_full;
+        const v2 = V - v1;
+        const a2Pct = b2 + v2 / L2;
+        const overLit = V - (cap1_full + cap2_full);
+        const overKg = overLit * sg;
+
+        $("after").textContent = two("100 %", `${f(a2Pct)} %`);
+        $("vol").textContent = two(
+          `${f(v1, 0)} ลิตร (${f(v1 * sg, 0)} kg)`,
+          `${f(v2, 0)} ลิตร (${f(v2 * sg, 0)} kg)`
+        );
+        sig($("sig"), "bad", `ห้ามโหลด: ล้นทั้งสองถัง 100% เกิน ${f(overKg, 0)} kg (${f(overLit, 0)} ลิตร)`);
+      } else {
+        const v1 = Math.min(V, cap1_full);
+        const v2 = V - v1;
+        const a1Pct = b1 + v1 / L1;
+        const a2Pct = b2 + v2 / L2;
+        const remLit = (cap1_full + cap2_full) - V;
+        const remKg = remLit * sg;
+
+        $("after").textContent = two(`${f(a1Pct)} %`, `${f(a2Pct)} %`);
+        $("vol").textContent = two(
+          `${f(v1, 0)} ลิตร (${f(v1 * sg, 0)} kg)`,
+          `${f(v2, 0)} ลิตร (${f(v2 * sg, 0)} kg)`
+        );
+        sig($("sig"), "ok", `โหลดได้ ไม่ล้น: เติมจุดที่ 1 (WTP) ก่อน (เหลือพื้นที่อีก ${f(remKg, 0)} kg / ${f(remLit, 0)} ลิตร)`);
+      }
+    } else {
+      sig($("sig"), "", "–");
+    }
+
+    if (ok && kg > 0 && lv(a1) && lv(a2)) {
+      const got = ((a1 - b1) * L1 + (a2 - b2) * L2) * sg;
+      const d = got - kg;
+      const tol = Math.max(kg * 0.01, 10);
+      const t = `\nมาส่ง: ${f(kg, 0)} kg\nรับจริงรวม ≈ ${f(got, 0)} kg\nส่วนต่าง: ${d > 0 ? "+" : ""}${f(d, 0)} kg (${f((d / kg) * 100)} %)`;
+      if (d >= -tol) {
+        sig($("chk"), "ok", "ครบตามเกณฑ์ (±1%):" + t);
+      } else {
+        sig($("chk"), "bad", "ยอดขาดเกินเกณฑ์:" + t);
+      }
+    } else {
+      sig($("chk"), "", "กรอกระดับจริงหลังโหลดทั้งสองจุดเพื่อตรวจ");
+    }
+  }
+
+  let store = { sel: "FeCl3", data: {} };
+  try {
+    const s = JSON.parse(localStorage.getItem("tankcheck3"));
+    if (s && s.data) store = s;
+  } catch (e) {}
+
+  const sel = $("chem");
+  const name = () => sel.options[sel.selectedIndex].dataset.n;
+
+  function save() {
+    store.sel = name();
+    store.data[name()] = ids.map(i => $(i).value);
+    try { localStorage.setItem("tankcheck3", JSON.stringify(store)); } catch (e) {}
+  }
+
+  function load() {
+    let s = store.data[name()] || [];
+    const two = name() === "NaOCl";
+    document.querySelectorAll(".p2").forEach(e => e.hidden = !two);
+    $("beforeRow").classList.toggle("two-cols", two);
+    $("lcap").textContent = two ? "ความจุจุดที่ 1 (WTP) (m³) (ค่าคงที่)" : "ความจุถัง (m³) (ค่าคงที่)";
+    $("lbef").textContent = two ? "จุดที่ 1 (WTP): ก่อนโหลด (%)" : "ระดับก่อนโหลด (%)";
+    $("lact").textContent = two ? "จุดที่ 1 (WTP): หลังโหลด (%)" : "ระดับจริงหลังโหลด (%)";
+    $("after").classList.toggle("two", two);
+
+    ids.forEach((i, k) => $(i).value = s[k] ?? "");
+    const opt = sel.options[sel.selectedIndex];
+    $("cap").value = opt.value;
+    $("cap2").value = opt.dataset.cap2 || 6;
+    $("max").value = 100;
+
+    sel.style.background = opt.dataset.c;
+    sel.style.color = "#111";
+    calc();
+  }
+
+  $("resetBtn").addEventListener("click", () => {
+    ["before", "kg", "sg", "actual", "before2", "actual2"].forEach(id => $(id).value = "");
+    const opt = sel.options[sel.selectedIndex];
+    $("cap").value = opt.value;
+    $("cap2").value = opt.dataset.cap2 || 6;
+    $("max").value = 100;
+    calc();
+  });
+
+  [...sel.options].forEach(o => { if (o.dataset.n === store.sel) o.selected = true; });
+  sel.addEventListener("change", load);
+  ids.forEach(i => $(i).addEventListener("input", calc));
+  load();
+</script>
+</body>
+</html>
